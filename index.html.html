@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Driving Simulator 3D</title>
+<link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.120/Build/Cesium/Widgets/widgets.css">
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.120/Build/Cesium/Cesium.js"></script>
+<style>
+  :root { --panel:rgba(14,18,28,.78); --ink:#eef3fb; --dim:#9aa8bf; --accent:#4da3ff; --warn:#ff7b6b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:#000; color:var(--ink); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; overflow:hidden; }
+  #cesium { position:fixed; inset:0; }
+  .cesium-viewer-bottom { bottom:0; }
+  .cesium-credit-textContainer, .cesium-credit-expand-link { font-size:10px !important; }
+  .glass { background:var(--panel); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid rgba(255,255,255,.12); }
+  .hidden { display:none !important; }
+
+  /* setup */
+  #setup { position:fixed; inset:0; z-index:30; overflow-y:auto; background:radial-gradient(1200px 600px at 50% -10%, #17335f 0%, #070b14 60%); padding:max(16px,env(safe-area-inset-top)) 14px 30px; }
+  #card { max-width:560px; margin:0 auto; border-radius:20px; padding:20px 18px 22px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:13px; margin:0 0 16px; line-height:1.45; }
+  label.f { display:block; font-size:12px; color:var(--dim); margin:14px 0 5px; }
+  input[type=text], input[type=password], input[type=search], select { width:100%; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); color:var(--ink); border-radius:12px; padding:12px 13px; font-size:16px; outline:none; }
+  select option { color:#111; }
+  input:focus, select:focus { border-color:var(--accent); }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; }
+  .chip { padding:7px 11px; border-radius:20px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); font-size:13px; cursor:pointer; color:var(--ink); }
+  .chip:active { background:rgba(77,163,255,.3); }
+  .chk { display:flex; align-items:center; gap:9px; font-size:14px; margin-top:12px; }
+  .chk input { width:18px; height:18px; accent-color:var(--accent); }
+  button.main { width:100%; margin-top:20px; padding:15px; border:0; border-radius:14px; background:linear-gradient(135deg,#2f86ff,#6a5cff); color:#fff; font-size:17px; font-weight:600; cursor:pointer; }
+  button.main:disabled { opacity:.6; }
+  button.sec { padding:11px 13px; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.07); color:var(--ink); border-radius:12px; font-size:14px; cursor:pointer; }
+  button.sec:active { background:rgba(77,163,255,.3); }
+  #err { color:var(--warn); font-size:13px; margin-top:12px; min-height:16px; }
+  .note { font-size:12px; color:var(--dim); margin-top:14px; line-height:1.5; }
+  .note a { color:var(--accent); }
+
+  /* busy */
+  #busy { position:fixed; inset:0; z-index:40; background:rgba(2,4,10,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; font-size:15px; }
+  #busy .ring { width:46px; height:46px; border-radius:50%; border:3px solid #1d2a44; border-top-color:var(--accent); animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* HUD */
+  #hud { position:fixed; inset:0; z-index:10; pointer-events:none; }
+  #speed { position:absolute; left:50%; bottom:max(14px,env(safe-area-inset-bottom)); transform:translateX(-50%); text-align:center; padding:8px 20px 6px; border-radius:18px; min-width:130px; }
+  #speed b { display:block; font-size:44px; line-height:1; font-variant-numeric:tabular-nums; }
+  #speed span { font-size:11px; color:var(--dim); letter-spacing:1px; }
+  #info { position:absolute; top:max(10px,env(safe-area-inset-top)); left:10px; padding:8px 11px; border-radius:12px; font-size:12px; line-height:1.5; max-width:62vw; }
+  #info .dim { color:var(--dim); }
+  #topbtns { position:absolute; top:max(10px,env(safe-area-inset-top)); right:10px; display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
+  .rb { width:44px; height:44px; border-radius:13px; display:flex; align-items:center; justify-content:center; font-size:19px; color:var(--ink); cursor:pointer; user-select:none; }
+  .rb.on { border-color:var(--accent); color:var(--accent); }
+  #toast { position:absolute; top:max(70px,calc(env(safe-area-inset-top) + 58px)); left:50%; transform:translateX(-50%); padding:8px 13px; border-radius:12px; font-size:13px; opacity:0; transition:opacity .3s; text-align:center; max-width:90vw; }
+  #toast.show { opacity:1; }
+  #keys { position:absolute; left:10px; bottom:max(12px,env(safe-area-inset-bottom)); font-size:11px; color:rgba(255,255,255,.55); line-height:1.6; text-shadow:0 1px 3px #000; }
+
+  /* touch */
+  #touch { position:absolute; inset:0; pointer-events:none; }
+  .tb { position:absolute; width:74px; height:74px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:28px; color:var(--ink); pointer-events:auto; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .tb.on { background:rgba(77,163,255,.55); }
+  #tLeft { left:14px; bottom:max(100px,calc(env(safe-area-inset-bottom) + 90px)); }
+  #tRight { left:98px; bottom:max(100px,calc(env(safe-area-inset-bottom) + 90px)); }
+  #tGas { right:14px; bottom:max(100px,calc(env(safe-area-inset-bottom) + 90px)); width:84px; height:84px; }
+  #tBrake { right:108px; bottom:max(100px,calc(env(safe-area-inset-bottom) + 90px)); }
+
+  /* menu */
+  #menu { position:fixed; inset:0; z-index:25; background:rgba(2,4,10,.55); overflow-y:auto; padding:max(14px,env(safe-area-inset-top)) 12px 30px; }
+  #menuCard { max-width:520px; margin:0 auto; border-radius:20px; padding:16px; }
+  #menuCard h2 { font-size:17px; margin:0 0 4px; }
+  #menuCard h3 { font-size:13px; color:var(--dim); margin:18px 0 6px; font-weight:600; letter-spacing:.4px; text-transform:uppercase; }
+
+  /* veicoli */
+  .vrow { display:flex; gap:8px; align-items:center; }
+  .vrow select { flex:1; min-width:0; }
+  input[type=color] { flex:0 0 52px; width:52px; height:46px; border-radius:12px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07); padding:4px; cursor:pointer; }
+  input[type=color]:disabled { opacity:.3; cursor:not-allowed; }
+  input[type=file] { width:100%; color:var(--dim); font-size:13px; margin-top:4px; }
+  .hint { font-size:12px; color:var(--dim); margin-top:6px; line-height:1.45; }
+</style>
+</head>
+<body>
+<div id="cesium"></div>
+
+<!-- SETUP -->
+<div id="setup">
+  <div id="card" class="glass">
+    <h1>🚗 Driving Simulator 3D</h1>
+    <p class="sub">Guida su terreno e città in 3D di tutto il pianeta, con CesiumJS e Mapbox. Inserisci i tuoi token: restano nel browser e vengono inviati solo a Cesium e Mapbox.</p>
+
+    <label class="f" for="tokCesium">Token Cesium ion</label>
+    <input id="tokCesium" type="password" placeholder="eyJhbGciOi…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label class="f" for="tokMapbox">Token Mapbox (pubblico, inizia con pk.)</label>
+    <input id="tokMapbox" type="password" placeholder="pk.eyJ1Ijoi…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="chk"><input id="remember" type="checkbox" checked><label for="remember">Ricorda i token su questo dispositivo</label></div>
+
+    <label class="f" for="place">Dove vuoi partire?</label>
+    <input id="place" type="search" placeholder="Cerca un luogo (es. Cortina d'Ampezzo)" autocomplete="off">
+    <div class="chips" id="presets"></div>
+
+    <div class="row">
+      <div>
+        <label class="f" for="mode">Ambiente 3D</label>
+        <select id="mode">
+          <option value="osm">Terreno + edifici OSM</option>
+          <option value="google">Google 3D fotorealistico</option>
+          <option value="plain">Solo terreno</option>
+        </select>
+      </div>
+      <div>
+        <label class="f" for="style">Mappa Mapbox</label>
+        <select id="style">
+          <option value="satellite-streets-v12">Satellite + strade</option>
+          <option value="satellite-v9">Satellite</option>
+          <option value="outdoors-v12">Outdoor</option>
+          <option value="streets-v12">Strade</option>
+          <option value="dark-v11">Scuro</option>
+        </select>
+      </div>
+    </div>
+
+    <label class="f" for="veh">Veicolo e colore</label>
+    <div class="vrow"><select id="veh"></select><input id="paint" type="color" value="#4b5a2a" title="Colore carrozzeria"></div>
+    <div id="glbRow" class="hidden">
+      <input id="glbFile" type="file" accept=".glb,model/gltf-binary">
+      <div class="hint">Scegli un file .glb dal tuo computer (per esempio un'auto scaricata da Sketchfab).</div>
+    </div>
+    <div class="hint">I veicoli "costruiti qui" si caricano subito e puoi cambiarne il colore. I modelli online vengono scaricati la prima volta che li scegli.</div>
+
+    <button class="main" id="startBtn">Inizia a guidare</button>
+    <div id="err"></div>
+    <p class="note">
+      Token Cesium: <a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener">ion.cesium.com/tokens</a> (serve il permesso <i>assets:read</i>).
+      Token Mapbox: <a href="https://account.mapbox.com/access-tokens/" target="_blank" rel="noopener">account.mapbox.com</a>.
+      Per "Google 3D fotorealistico" aggiungi prima l'asset <i>Google Photorealistic 3D Tiles</i> ai tuoi asset in Cesium ion.
+      Conviene limitare i token ai tuoi URL.
+    </p>
+  </div>
+</div>
+
+<div id="busy" class="hidden"><div class="ring"></div><div id="busyTxt">Carico…</div></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="info" class="glass"><div id="place2" style="font-weight:600">—</div><div id="vehName">—</div><div class="dim" id="coords">—</div><div id="routeInfo" class="dim"></div></div>
+  <div id="topbtns">
+    <div class="rb glass" id="bMenu" title="Menu (Esc)">⚙</div>
+    <div class="rb glass" id="bCam" title="Camera (C)">📷</div>
+    <div class="rb glass" id="bAuto" title="Autopilota (T)">🤖</div>
+  </div>
+  <div id="speed" class="glass"><b id="kmh">0</b><span>KM/H · <span id="dir">N</span></span></div>
+  <div id="keys">W/↑ acceleratore · S/↓ freno/retro · A D / ← → sterzo<br>Spazio freno a mano · C camera · V cambia veicolo · T autopilota · R raddrizza · Esc menu</div>
+  <div id="touch">
+    <div class="tb glass" id="tLeft">◀</div>
+    <div class="tb glass" id="tRight">▶</div>
+    <div class="tb glass" id="tBrake">⏹</div>
+    <div class="tb glass" id="tGas">▲</div>
+  </div>
+  <div id="toast" class="glass"></div>
+</div>
+
+<!-- MENU -->
+<div id="menu" class="hidden">
+  <div id="menuCard" class="glass">
+    <h2>Menu</h2>
+    <h3>Teletrasporto</h3>
+    <div class="row"><input id="tpQ" type="search" placeholder="Vai a… (città, strada, monte)"><button class="sec" id="tpGo" style="flex:0 0 auto">Vai</button></div>
+    <h3>Navigazione (Mapbox)</h3>
+    <div class="row"><input id="navQ" type="search" placeholder="Destinazione"><button class="sec" id="navGo" style="flex:0 0 auto">Percorso</button></div>
+    <div class="row" style="margin-top:8px"><button class="sec" id="navClear">Cancella percorso</button><button class="sec" id="navAuto">🤖 Autopilota</button></div>
+    <h3>Ambiente</h3>
+    <label class="f" style="margin-top:0">Ora del giorno: <span id="hourTxt">11:00</span></label>
+    <input id="hour" type="range" min="0" max="24" step="0.25" value="11" style="width:100%;accent-color:#4da3ff">
+    <label class="f">Stile mappa</label>
+    <select id="style2">
+      <option value="satellite-streets-v12">Satellite + strade</option>
+      <option value="satellite-v9">Satellite</option>
+      <option value="outdoors-v12">Outdoor</option>
+      <option value="streets-v12">Strade</option>
+      <option value="dark-v11">Scuro</option>
+    </select>
+    <div class="chk"><input id="colOn" type="checkbox"><label for="colOn">Collisioni con edifici e ostacoli (sperimentale)</label></div>
+    <div class="chk"><input id="osmOn" type="checkbox" checked><label for="osmOn">Mostra edifici OSM</label></div>
+    <label class="f" for="quality">Qualità grafica</label>
+    <select id="quality">
+      <option value="auto">Automatica (bassa su telefono, alta su computer)</option>
+      <option value="low">Bassa · più fluida</option>
+      <option value="medium">Media</option>
+      <option value="high">Alta · più dettagli</option>
+    </select>
+    <div class="chk"><input id="fpsOn" type="checkbox"><label for="fpsOn">Mostra fotogrammi al secondo (FPS)</label></div>
+    <h3>Veicolo</h3>
+    <div class="vrow"><select id="veh2"></select><input id="paint2" type="color" title="Colore carrozzeria"></div>
+    <div id="glbRow2" class="hidden"><input id="glbFile2" type="file" accept=".glb,model/gltf-binary"></div>
+    <div class="row" style="margin-top:8px"><button class="sec" id="rotCar">↻ Ruota modello 90° (se il veicolo guarda di lato)</button></div>
+    <div class="row" style="margin-top:14px"><button class="sec" id="menuClose">Chiudi</button><button class="sec" id="reload">Cambia token</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const D = Math.PI / 180, R_E = 6378137;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const wrap = a => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; return a; };
+const coarse = matchMedia('(pointer: coarse)').matches;
+
+// ---------- storage ----------
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem('drivesim.v1') || '{}'); } catch { return {}; } },
+  set(o) { try { localStorage.setItem('drivesim.v1', JSON.stringify(o)); } catch {} },
+  clear() { try { localStorage.removeItem('drivesim.v1'); } catch {} }
+};
+const saved = store.get();
+if (saved.cesium) $('tokCesium').value = saved.cesium;
+if (saved.mapbox) $('tokMapbox').value = saved.mapbox;
+const ROT = saved.rot || {}, PAINT = saved.paints || {};
+function savePref(k, v) { const o = store.get(); o[k] = v; store.set(o); }
+
+// =====================================================================
+//  VEICOLI
+//  Coordinate del veicolo in metri: f = avanti, l = sinistra, u = su (suolo a u = 0)
+// =====================================================================
+const MAT = {
+  tire:   { c: '#1a1a1a', m: 0,    r: 0.92 },
+  rim:    { c: '#8e949c', m: 0.85, r: 0.3 },
+  chrome: { c: '#e2e6ea', m: 1,    r: 0.12 },
+  glass:  { c: '#18232e', m: 0.3,  r: 0.06 },
+  black:  { c: '#141414', m: 0.1,  r: 0.6 },
+  grey:   { c: '#7b8088', m: 0.5,  r: 0.4 },
+  white:  { c: '#f0f0f0', m: 0.2,  r: 0.4 },
+  yellow: { c: '#ffcc00', m: 0.3,  r: 0.4 },
+  seat:   { c: '#3a2a20', m: 0,    r: 0.85 },
+  suit:   { c: '#1f4bd8', m: 0,    r: 0.7 },
+  head:   { c: '#fff8e0', m: 0,    r: 0.2, e: '#fff0c0' },
+  tail:   { c: '#a00010', m: 0,    r: 0.3, e: '#ff1020' },
+  red:    { c: '#c00000', m: 0,    r: 0.3, e: '#ff0000' },
+  blue:   { c: '#0030c0', m: 0,    r: 0.3, e: '#0050ff' },
+  sign:   { c: '#ffd400', m: 0,    r: 0.3, e: '#ffb000' },
+};
+const paintMat = c => ({ c, m: 0.45, r: 0.32 });
+
+// --- geometria minima che produce un glTF ---
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+const AX = { l: [[0, 1, 0], [1, 0, 0], [0, 0, 1]], f: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], u: [[0, 0, 1], [1, 0, 0], [0, 1, 0]] };
+
+class Geo {
+  constructor() { this.groups = new Map(); }
+  grp(mat) { const k = JSON.stringify(mat); let g = this.groups.get(k); if (!g) { g = { mat, pos: [], nor: [], idx: [] }; this.groups.set(k, g); } return g; }
+  // (f,l,u) -> glTF (x = l, y = u, z = f): glTF ha Y in alto e +Z in avanti
+  vert(g, p, n) { g.pos.push(p[1], p[2], p[0]); g.nor.push(n[1], n[2], n[0]); return g.pos.length / 3 - 1; }
+  tri(g, a, b, c) {
+    const P = g.pos, N = g.nor;
+    const u = [P[b*3] - P[a*3], P[b*3+1] - P[a*3+1], P[b*3+2] - P[a*3+2]];
+    const v = [P[c*3] - P[a*3], P[c*3+1] - P[a*3+1], P[c*3+2] - P[a*3+2]];
+    const n = cross(u, v);
+    if (n[0] * N[a*3] + n[1] * N[a*3+1] + n[2] * N[a*3+2] < 0) g.idx.push(a, c, b); else g.idx.push(a, b, c);
+  }
+  hexa(mat, C) {
+    const g = this.grp(mat);
+    const cen = [0, 1, 2].map(i => C.reduce((s, p) => s + p[i], 0) / 8);
+    for (const F of FACES) {
+      const p = F.map(i => C[i]);
+      let n = cross(sub(p[2], p[0]), sub(p[3], p[1]));
+      const L = Math.hypot(n[0], n[1], n[2]); if (L < 1e-9) continue;
+      n = n.map(x => x / L);
+      const fc = [0, 1, 2].map(i => (p[0][i] + p[1][i] + p[2][i] + p[3][i]) / 4);
+      if (dot(n, sub(fc, cen)) < 0) n = n.map(x => -x);
+      const id = p.map(q => this.vert(g, q, n));
+      this.tri(g, id[0], id[1], id[2]); this.tri(g, id[0], id[2], id[3]);
+    }
+  }
+  // prisma: rettangolo in basso {f0,f1,w,u} e rettangolo in alto {f0,f1,w,u}
+  wedge(mat, b, t, l0 = 0) {
+    this.hexa(mat, [
+      [b.f0, l0 - b.w / 2, b.u], [b.f1, l0 - b.w / 2, b.u], [b.f1, l0 + b.w / 2, b.u], [b.f0, l0 + b.w / 2, b.u],
+      [t.f0, l0 - t.w / 2, t.u], [t.f1, l0 - t.w / 2, t.u], [t.f1, l0 + t.w / 2, t.u], [t.f0, l0 + t.w / 2, t.u]]);
+  }
+  box(mat, L, W, H, f, l, u) { this.wedge(mat, { f0: f - L / 2, f1: f + L / 2, w: W, u: u - H / 2 }, { f0: f - L / 2, f1: f + L / 2, w: W, u: u + H / 2 }, l); }
+  cyl(mat, r, len, f, l, u, axis = 'l', seg = 22) {
+    const g = this.grp(mat), [a, b, c] = AX[axis], ctr = [f, l, u];
+    const P = (t, s) => ctr.map((v, i) => v + b[i] * r * Math.cos(t) + c[i] * r * Math.sin(t) + a[i] * s * len / 2);
+    const ring = [];
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg * 2 * Math.PI, n = [0, 1, 2].map(k => b[k] * Math.cos(t) + c[k] * Math.sin(t));
+      ring.push([this.vert(g, P(t, -1), n), this.vert(g, P(t, 1), n)]);
+    }
+    for (let i = 0; i < seg; i++) { const [a0, a1] = ring[i], [b0, b1] = ring[i + 1]; this.tri(g, a0, b0, b1); this.tri(g, a0, b1, a1); }
+    for (const s of [-1, 1]) {
+      const n = a.map(x => x * s), ci = this.vert(g, ctr.map((v, i) => v + a[i] * s * len / 2), n), rim = [];
+      for (let i = 0; i <= seg; i++) rim.push(this.vert(g, P(i / seg * 2 * Math.PI, s), n));
+      for (let i = 0; i < seg; i++) this.tri(g, ci, rim[i], rim[i + 1]);
+    }
+  }
+}
+
+function hexLin(h) {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+}
+
+// Impacchetta carrozzeria + ruote (con animazione di rotazione) in un file .glb
+function toGlb(body, wheel, wheelPos) {
+  const J = { asset: { version: '2.0', generator: 'DrivingSim' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], buffers: [] };
+  const chunks = []; let off = 0;
+  const view = (arr, target) => { J.bufferViews.push(Object.assign({ buffer: 0, byteOffset: off, byteLength: arr.byteLength }, target ? { target } : {})); chunks.push(arr); off += arr.byteLength; return J.bufferViews.length - 1; };
+  const acc = (arr, type, ct, target, mm) => { const n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[type]; J.accessors.push(Object.assign({ bufferView: view(arr, target), componentType: ct, count: arr.length / n, type }, mm || {})); return J.accessors.length - 1; };
+  const matIdx = new Map();
+  const material = m => {
+    const k = JSON.stringify(m); if (matIdx.has(k)) return matIdx.get(k);
+    const o = { pbrMetallicRoughness: { baseColorFactor: [...hexLin(m.c), 1], metallicFactor: m.m ?? 0, roughnessFactor: m.r ?? 0.5 } };
+    if (m.e) o.emissiveFactor = hexLin(m.e);
+    J.materials.push(o); matIdx.set(k, J.materials.length - 1); return J.materials.length - 1;
+  };
+  const mesh = geo => {
+    const prims = [];
+    for (const g of geo.groups.values()) {
+      if (!g.idx.length) continue;
+      const pos = new Float32Array(g.pos), nor = new Float32Array(g.nor), idx = new Uint32Array(g.idx);
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < pos.length; i++) { const k = i % 3; if (pos[i] < min[k]) min[k] = pos[i]; if (pos[i] > max[k]) max[k] = pos[i]; }
+      prims.push({ attributes: { POSITION: acc(pos, 'VEC3', 5126, 34962, { min, max }), NORMAL: acc(nor, 'VEC3', 5126, 34962) }, indices: acc(idx, 'SCALAR', 5125, 34963), material: material(g.mat) });
+    }
+    J.meshes.push({ primitives: prims }); return J.meshes.length - 1;
+  };
+  const root = { children: [] }; J.nodes.push(root);
+  J.nodes.push({ mesh: mesh(body) }); root.children.push(1);
+  if (wheel && wheelPos.length) {
+    const wm = mesh(wheel), channels = [];
+    const times = new Float32Array([0, 0.25, 0.5, 0.75, 1]);
+    const rots = new Float32Array(20);
+    for (let i = 0; i < 5; i++) { const h = i * Math.PI / 4; rots.set([Math.sin(h), 0, 0, Math.cos(h)], i * 4); } // giro completo attorno all'asse delle ruote
+    const inA = acc(times, 'SCALAR', 5126, undefined, { min: [0], max: [1] }), outA = acc(rots, 'VEC4', 5126);
+    for (const p of wheelPos) {
+      J.nodes.push({ mesh: wm, translation: [p[1], p[2], p[0]] });
+      const ni = J.nodes.length - 1; root.children.push(ni);
+      channels.push({ sampler: 0, target: { node: ni, path: 'rotation' } });
+    }
+    J.animations = [{ name: 'wheels', samplers: [{ input: inA, output: outA, interpolation: 'LINEAR' }], channels }];
+  }
+  const bin = new Uint8Array(off); let o = 0;
+  for (const c of chunks) { bin.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), o); o += c.byteLength; }
+  J.buffers.push({ byteLength: off });
+  const js = new TextEncoder().encode(JSON.stringify(J));
+  const jsonBytes = new Uint8Array(js.length + (4 - js.length % 4) % 4).fill(0x20); jsonBytes.set(js);
+  const binBytes = new Uint8Array(bin.length + (4 - bin.length % 4) % 4); binBytes.set(bin);
+  const total = 12 + 8 + jsonBytes.length + 8 + binBytes.length;
+  const out = new ArrayBuffer(total), dv = new DataView(out);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+  dv.setUint32(12, jsonBytes.length, true); dv.setUint32(16, 0x4E4F534A, true); new Uint8Array(out, 20).set(jsonBytes);
+  const b0 = 20 + jsonBytes.length;
+  dv.setUint32(b0, binBytes.length, true); dv.setUint32(b0 + 4, 0x004E4942, true); new Uint8Array(out, b0 + 8).set(binBytes);
+  return new Uint8Array(out);
+}
+
+function buildWheel(r, w) {
+  const g = new Geo();
+  g.cyl(MAT.tire, r, w, 0, 0, 0, 'l', 28);
+  g.cyl(MAT.rim, r * 0.62, w + 0.02, 0, 0, 0, 'l', 20);
+  // razze: rendono visibile la rotazione
+  const hw = r * 0.07, R = r * 0.6, y = w / 2 + 0.018;
+  for (let k = 0; k < 5; k++) {
+    const t = k / 5 * 2 * Math.PI, d = [Math.cos(t), Math.sin(t)], p = [-Math.sin(t), Math.cos(t)];
+    const q = (s, e) => [d[0] * s + p[0] * e, d[1] * s + p[1] * e]; // (f,u)
+    const pts = [q(0, -hw), q(R, -hw), q(R, hw), q(0, hw)];
+    g.hexa(MAT.chrome, [...pts.map(a => [a[0], -y, a[1]]), ...pts.map(a => [a[0], y, a[1]])]);
+  }
+  g.cyl(MAT.chrome, r * 0.17, w + 0.05, 0, 0, 0, 'l', 12);
+  return g;
+}
+
+function sedan(b, P, W, extra) {
+  const M = MAT;
+  [1.4, -1.35].forEach(f => [0.78, -0.78].forEach(l => W(f, l)));
+  b.box(P, 4.5, 1.8, 0.62, 0, 0, 0.62);
+  b.wedge(M.glass, { f0: -1.45, f1: 1.05, w: 1.74, u: 0.93 }, { f0: -0.95, f1: 0.45, w: 1.5, u: 1.42 });
+  b.wedge(P, { f0: -0.93, f1: 0.43, w: 1.48, u: 1.42 }, { f0: -0.88, f1: 0.38, w: 1.44, u: 1.47 });
+  b.box(M.black, 0.12, 1.84, 0.18, 2.27, 0, 0.42); b.box(M.black, 0.12, 1.84, 0.18, -2.27, 0, 0.42);
+  for (const l of [0.6, -0.6]) {
+    b.box(M.head, 0.04, 0.36, 0.12, 2.26, l, 0.8);
+    b.box(M.tail, 0.04, 0.32, 0.12, -2.26, l, 0.82);
+    b.box(P, 0.12, 0.16, 0.09, 0.95, l * 1.6, 1.05);
+  }
+  b.box(M.black, 0.03, 0.7, 0.16, 2.26, 0, 0.7);
+  if (extra) extra(b, P);
+}
+
+const GH = 'https://cdn.jsdelivr.net/gh/', RAW = 'https://raw.githubusercontent.com/';
+const VEH = {
+  // ---- costruiti nel codice ----
+  jeep: { group: 'proc', name: 'Jeep fuoristrada', paint: '#4b5a2a', wr: 0.42, ww: 0.32,
+    dims: { L: 4.1, W: 1.9, H: 1.85 }, phys: { maxV: 44, acc: 7.5, wb: 2.6 }, cam: 11, eye: [0.1, 1.8],
+    make(b, P, W) { const M = MAT;
+      [1.3, -1.3].forEach(f => [0.8, -0.8].forEach(l => W(f, l)));
+      b.box(P, 3.7, 1.7, 0.55, 0, 0, 0.78);
+      b.box(P, 1.15, 1.62, 0.18, 1.25, 0, 1.14);
+      b.box(M.black, 0.08, 1.3, 0.5, 1.88, 0, 0.83);
+      for (const l of [0.52, -0.52]) b.cyl(M.head, 0.11, 0.06, 1.93, l, 0.95, 'f', 16);
+      b.box(M.black, 0.18, 1.9, 0.16, 1.98, 0, 0.55); b.box(M.black, 0.18, 1.9, 0.16, -1.92, 0, 0.55);
+      for (const f of [1.3, -1.3]) for (const l of [0.86, -0.86]) b.box(M.black, 1.05, 0.3, 0.06, f, l, 0.9);
+      b.box(M.glass, 0.05, 1.56, 0.58, 0.62, 0, 1.44); b.box(P, 0.08, 1.62, 0.07, 0.62, 0, 1.76);
+      for (const l of [0.78, -0.78]) b.box(P, 0.07, 0.07, 0.62, 0.62, l, 1.44);
+      for (const l of [0.4, -0.4]) { b.box(M.seat, 0.5, 0.5, 0.12, 0.05, l, 1.11); b.box(M.seat, 0.1, 0.5, 0.55, -0.22, l, 1.38); }
+      b.box(M.seat, 0.5, 1.3, 0.12, -0.9, 0, 1.11); b.box(M.seat, 0.1, 1.3, 0.5, -1.15, 0, 1.36);
+      for (const l of [0.78, -0.78]) { b.box(M.black, 0.07, 0.07, 0.75, -0.55, l, 1.43); b.box(M.black, 1.17, 0.07, 0.07, 0.035, l, 1.79); }
+      b.box(M.black, 0.07, 1.63, 0.07, -0.55, 0, 1.8);
+      b.cyl(M.black, 0.18, 0.04, 0.35, 0.4, 1.35, 'f', 18);
+      b.cyl(M.tire, 0.4, 0.28, -2.0, 0, 1.15, 'f', 22); b.cyl(M.rim, 0.24, 0.3, -2.0, 0, 1.15, 'f', 16);
+      for (const l of [0.7, -0.7]) b.box(M.tail, 0.04, 0.12, 0.12, -1.87, l, 0.9);
+    } },
+  supercar: { group: 'proc', name: 'Supercar a cuneo', paint: '#ff7a00', wr: 0.36, ww: 0.32,
+    dims: { L: 4.6, W: 2.0, H: 1.17 }, phys: { maxV: 95, acc: 15, wb: 2.75 }, cam: 10, eye: [-0.3, 1.05],
+    make(b, P, W) { const M = MAT;
+      [1.4, -1.35].forEach(f => [0.84, -0.84].forEach(l => W(f, l)));
+      b.wedge(P, { f0: -2.25, f1: 2.3, w: 1.98, u: 0.16 }, { f0: -2.2, f1: 1.55, w: 1.98, u: 0.72 });
+      b.wedge(M.glass, { f0: -1.5, f1: 1.25, w: 1.78, u: 0.72 }, { f0: -0.65, f1: 0.05, w: 1.25, u: 1.14 });
+      b.wedge(P, { f0: -0.62, f1: 0.03, w: 1.22, u: 1.14 }, { f0: -0.55, f1: -0.05, w: 1.15, u: 1.17 });
+      b.wedge(M.black, { f0: -2.2, f1: -1.5, w: 1.7, u: 0.72 }, { f0: -2.2, f1: -1.6, w: 1.5, u: 0.85 });
+      for (const l of [0.99, -0.99]) b.box(M.black, 0.7, 0.04, 0.25, -0.6, l, 0.5);
+      b.box(M.black, 0.3, 2.0, 0.05, 2.2, 0, 0.15);
+      for (const l of [0.6, -0.6]) b.box(M.head, 0.3, 0.42, 0.04, 1.92, l, 0.47);
+      b.box(M.tail, 0.04, 1.7, 0.07, -2.26, 0, 0.6);
+      b.box(M.black, 0.35, 1.9, 0.05, -2.0, 0, 1.05);
+      for (const l of [0.6, -0.6]) b.box(M.black, 0.08, 0.05, 0.2, -2.0, l, 0.93);
+      for (const l of [0.15, -0.15]) b.cyl(M.chrome, 0.06, 0.15, -2.28, l, 0.3, 'f', 12);
+    } },
+  taxi: { group: 'proc', name: 'Taxi', paint: '#f5c400', wr: 0.34, ww: 0.24,
+    dims: { L: 4.6, W: 1.84, H: 1.6 }, phys: { maxV: 58, acc: 8.5, wb: 2.75 }, cam: 11, eye: [-0.1, 1.3],
+    make(b, P, W) { sedan(b, P, W, b => {
+      b.box(MAT.sign, 0.25, 0.6, 0.18, -0.25, 0, 1.56);
+      for (let i = 0; i < 10; i++) b.box(MAT.black, 0.25, 1.82, 0.05, -1.2 + i * 0.26, 0, i % 2 ? 0.84 : 0.79);
+    }); } },
+  police: { group: 'proc', name: 'Auto della polizia', paint: '#f2f2f2', wr: 0.34, ww: 0.24,
+    dims: { L: 4.6, W: 1.84, H: 1.6 }, phys: { maxV: 70, acc: 11, wb: 2.75 }, cam: 11, eye: [-0.1, 1.3],
+    make(b, P, W) { sedan(b, P, W, b => {
+      b.box(MAT.black, 1.9, 1.82, 0.42, -0.15, 0, 0.6);
+      b.box(MAT.black, 0.25, 1.1, 0.08, -0.2, 0, 1.5);
+      b.box(MAT.red, 0.22, 0.45, 0.1, -0.2, 0.28, 1.58); b.box(MAT.blue, 0.22, 0.45, 0.1, -0.2, -0.28, 1.58);
+    }); } },
+  kart: { group: 'proc', name: 'Go-kart con pilota', paint: '#e10600', wr: 0.14, ww: 0.2,
+    dims: { L: 1.9, W: 1.3, H: 1.0 }, phys: { maxV: 28, acc: 11, wb: 1.05 }, cam: 5.5, eye: [-0.15, 0.95],
+    make(b, P, W) { const M = MAT;
+      [0.55, -0.5].forEach(f => [0.55, -0.55].forEach(l => W(f, l)));
+      b.box(M.black, 1.6, 0.8, 0.05, 0, 0, 0.1);
+      b.wedge(P, { f0: 0.5, f1: 0.95, w: 0.9, u: 0.08 }, { f0: 0.5, f1: 0.75, w: 0.7, u: 0.25 });
+      for (const l of [0.45, -0.45]) b.box(P, 0.7, 0.15, 0.15, 0, l, 0.15);
+      b.box(M.black, 0.4, 0.42, 0.08, -0.2, 0, 0.16); b.box(M.black, 0.08, 0.42, 0.4, -0.42, 0, 0.35);
+      b.box(M.grey, 0.3, 0.25, 0.25, -0.55, -0.3, 0.25);
+      b.box(M.black, 0.1, 1.2, 0.08, -0.85, 0, 0.15);
+      b.cyl(M.black, 0.13, 0.03, 0.08, 0, 0.48, 'f', 16);
+      b.box(M.suit, 0.28, 0.4, 0.45, -0.25, 0, 0.45);
+      b.box(M.yellow, 0.26, 0.26, 0.28, -0.22, 0, 0.85); b.box(M.glass, 0.02, 0.2, 0.08, -0.085, 0, 0.86);
+      for (const l of [0.17, -0.17]) b.box(M.suit, 0.35, 0.08, 0.08, -0.05, l, 0.55);
+      b.box(M.suit, 0.5, 0.3, 0.12, 0.15, 0, 0.22);
+    } },
+  monster: { group: 'proc', name: 'Monster truck', paint: '#1e63d6', wr: 0.85, ww: 0.7,
+    dims: { L: 4.8, W: 3.2, H: 3.2 }, phys: { maxV: 40, acc: 9, wb: 3.5 }, cam: 16, eye: [0.1, 2.95],
+    make(b, P, W) { const M = MAT;
+      [1.75, -1.75].forEach(f => [1.25, -1.25].forEach(l => W(f, l)));
+      for (const l of [0.6, -0.6]) b.box(M.black, 4.0, 0.3, 0.25, 0, l, 0.85);
+      for (const f of [1.75, -1.75]) { b.cyl(M.chrome, 0.08, 2.4, f, 0, 0.85, 'l', 12); for (const l of [0.75, -0.75]) b.box(M.yellow, 0.15, 0.15, 0.9, f, l, 1.3); }
+      b.box(P, 4.6, 2.1, 0.7, 0, 0, 2.0);
+      b.wedge(M.glass, { f0: -0.9, f1: 0.9, w: 2.0, u: 2.35 }, { f0: -0.75, f1: 0.3, w: 1.9, u: 3.05 });
+      b.wedge(P, { f0: -0.74, f1: 0.29, w: 1.88, u: 3.05 }, { f0: -0.7, f1: 0.25, w: 1.84, u: 3.1 });
+      for (const l of [1.0, -1.0]) b.box(P, 1.4, 0.08, 0.4, -1.6, l, 2.55);
+      b.box(P, 0.08, 2.1, 0.4, -2.28, 0, 2.55);
+      for (const l of [-0.45, -0.15, 0.15, 0.45]) b.cyl(M.head, 0.08, 0.06, 0.25, l, 3.17, 'f', 12);
+      for (const l of [0.7, -0.7]) b.box(M.head, 0.04, 0.35, 0.15, 2.3, l, 2.15);
+      b.box(M.chrome, 0.04, 0.8, 0.35, 2.31, 0, 2.05);
+    } },
+  bus: { group: 'proc', name: 'Scuolabus', paint: '#f2b705', wr: 0.5, ww: 0.35,
+    dims: { L: 11, W: 2.6, H: 3.1 }, phys: { maxV: 28, acc: 3.5, wb: 6.7 }, cam: 22, eye: [4.6, 2.5],
+    make(b, P, W) { const M = MAT;
+      [3.7, -3.0].forEach(f => [1.05, -1.05].forEach(l => W(f, l)));
+      b.box(P, 10.8, 2.5, 2.4, 0, 0, 1.75);
+      b.box(M.white, 10.6, 2.4, 0.12, 0, 0, 3.0);
+      b.box(M.glass, 9.0, 2.52, 0.8, -0.6, 0, 2.3);
+      b.box(M.glass, 0.05, 2.3, 1.1, 5.41, 0, 2.25);
+      b.box(M.black, 0.2, 2.6, 0.3, 5.45, 0, 0.6); b.box(M.black, 0.2, 2.6, 0.3, -5.45, 0, 0.6);
+      b.box(M.black, 10.82, 2.52, 0.08, 0, 0, 1.55);
+      for (const l of [0.95, -0.95]) { b.box(M.head, 0.04, 0.3, 0.2, 5.42, l, 1.0); b.box(M.tail, 0.04, 0.25, 0.25, -5.42, l, 1.1); }
+    } },
+  fire: { group: 'proc', name: 'Camion dei pompieri', paint: '#c8102e', wr: 0.5, ww: 0.38,
+    dims: { L: 8.5, W: 2.6, H: 3.0 }, phys: { maxV: 32, acc: 4.5, wb: 5.5 }, cam: 20, eye: [3.4, 2.5],
+    make(b, P, W) { const M = MAT;
+      [2.9, -2.6].forEach(f => [1.05, -1.05].forEach(l => W(f, l)));
+      b.box(P, 2.0, 2.5, 2.2, 3.2, 0, 1.65);
+      b.box(M.glass, 0.05, 2.3, 0.9, 4.21, 0, 2.25); b.box(M.glass, 1.2, 2.52, 0.7, 3.3, 0, 2.3);
+      b.box(P, 5.8, 2.5, 1.9, -0.85, 0, 1.5);
+      b.box({ c: '#b7bcc2', m: 0.8, r: 0.3 }, 5.0, 2.52, 1.0, -0.9, 0, 1.25);
+      for (const l of [0.4, -0.4]) b.box(M.chrome, 6.5, 0.08, 0.1, -0.6, l, 2.85);
+      for (let i = 0; i < 16; i++) b.box(M.chrome, 0.06, 0.8, 0.06, -3.6 + i * 0.4, 0, 2.85);
+      b.box(M.grey, 0.6, 0.6, 0.4, -3.2, 0, 2.6);
+      b.box(M.red, 0.25, 1.6, 0.12, 3.2, 0, 2.82);
+      b.box(M.white, 7.9, 2.53, 0.1, 0.15, 0, 0.85);
+      for (const l of [0.95, -0.95]) { b.box(M.head, 0.04, 0.3, 0.2, 4.22, l, 1.0); b.box(M.tail, 0.04, 0.25, 0.25, -3.77, l, 1.0); }
+    } },
+  // ---- modelli 3D online ----
+  milk: { group: 'web', name: 'Furgone del latte di Cesium',
+    urls: [GH + 'CesiumGS/cesium@1.120/Apps/SampleData/models/CesiumMilkTruck/CesiumMilkTruck.glb', RAW + 'CesiumGS/cesium/1.120/Apps/SampleData/models/CesiumMilkTruck/CesiumMilkTruck.glb'],
+    dims: { L: 5.2, W: 2.2, H: 2.7 }, phys: { maxV: 33, acc: 5, wb: 3.3 }, cam: 14, eye: [1.2, 2.3], animK: 0.35 },
+  ground: { group: 'web', name: 'Ground Vehicle di Cesium',
+    urls: [GH + 'CesiumGS/cesium@1.120/Apps/SampleData/models/GroundVehicle/GroundVehicle.glb', RAW + 'CesiumGS/cesium/1.120/Apps/SampleData/models/GroundVehicle/GroundVehicle.glb'],
+    dims: { L: 4.6, W: 2.0, H: 1.7 }, phys: { maxV: 50, acc: 8, wb: 2.8 }, cam: 11, eye: [0.1, 1.5], animK: 0.4 },
+  buggy: { group: 'web', name: 'Buggy da deserto',
+    urls: [GH + 'KhronosGroup/glTF-Sample-Models@master/2.0/Buggy/glTF-Binary/Buggy.glb', RAW + 'KhronosGroup/glTF-Sample-Models/master/2.0/Buggy/glTF-Binary/Buggy.glb'],
+    dims: { L: 3.6, W: 2.1, H: 1.6 }, phys: { maxV: 45, acc: 10, wb: 2.4 }, cam: 9, eye: [0, 1.4] },
+  concept: { group: 'web', name: 'Concept car sportiva',
+    urls: [GH + 'KhronosGroup/glTF-Sample-Assets@main/Models/CarConcept/glTF-Binary/CarConcept.glb', RAW + 'KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb'],
+    dims: { L: 4.7, W: 2.0, H: 1.3 }, phys: { maxV: 80, acc: 13, wb: 2.8 }, cam: 10, eye: [-0.2, 1.1] },
+  ferrari: { group: 'web', name: 'Ferrari (modello demo three.js)',
+    urls: [GH + 'mrdoob/three.js@r160/examples/models/gltf/ferrari.glb', RAW + 'mrdoob/three.js/r160/examples/models/gltf/ferrari.glb'],
+    dims: { L: 4.5, W: 1.95, H: 1.2 }, phys: { maxV: 90, acc: 14, wb: 2.65 }, cam: 10, eye: [-0.2, 1.05] },
+  toycar: { group: 'web', name: 'Macchinina giocattolo gigante',
+    urls: [GH + 'KhronosGroup/glTF-Sample-Assets@main/Models/ToyCar/glTF-Binary/ToyCar.glb', RAW + 'KhronosGroup/glTF-Sample-Assets/main/Models/ToyCar/glTF-Binary/ToyCar.glb'],
+    dims: { L: 4.3, W: 2.0, H: 1.6 }, phys: { maxV: 50, acc: 9, wb: 2.6 }, cam: 10, eye: [0, 1.4] },
+  horse: { group: 'web', name: 'Cavallo al galoppo',
+    urls: [GH + 'mrdoob/three.js@r160/examples/models/gltf/Horse.glb', RAW + 'mrdoob/three.js/r160/examples/models/gltf/Horse.glb'],
+    dims: { L: 2.3, W: 0.7, H: 1.75 }, phys: { maxV: 18, acc: 5, wb: 2.0 }, cam: 7, eye: [0.6, 2.3], animK: 1 / 3 },
+  // ---- tuo file ----
+  custom: { group: 'own', name: 'Il mio modello .glb',
+    dims: { L: 4.5, W: 2.0, H: 1.4 }, phys: { maxV: 70, acc: 12, wb: 2.7 }, cam: 11, eye: [0, 1.3] },
+};
+const paintFor = id => PAINT[id] || VEH[id].paint;
+let customUrl = null;
+
+function buildProcGlb(def, paint) {
+  const body = new Geo(), pos = [];
+  def.make(body, paintMat(paint), (f, l) => pos.push([f, l, def.wr]));
+  return toGlb(body, buildWheel(def.wr, def.ww), pos);
+}
+
+// ---------- luoghi predefiniti ----------
+const PRESETS = [
+  { name: 'Roma · Colosseo', lat: 41.8908, lon: 12.4909, hd: 310 },
+  { name: 'Parigi · Champs-Élysées', lat: 48.8656, lon: 2.3212, hd: 295 },
+  { name: 'New York · Times Square', lat: 40.7570, lon: -73.9857, hd: 29 },
+  { name: 'Monument Valley', lat: 36.9980, lon: -110.0985, hd: 0 },
+  { name: 'Dolomiti · Passo Giau', lat: 46.4837, lon: 12.0520, hd: 0 },
+];
+let startPoint = null;
+PRESETS.forEach(p => {
+  const b = document.createElement('div'); b.className = 'chip'; b.textContent = p.name;
+  b.onclick = () => { startPoint = { ...p }; $('place').value = p.name; };
+  $('presets').appendChild(b);
+});
+startPoint = { ...PRESETS[0] }; $('place').value = PRESETS[0].name;
+
+// ---------- utilità ----------
+const setErr = t => $('err').textContent = t || '';
+const setBusy = (on, t) => { $('busy').classList.toggle('hidden', !on); if (t) $('busyTxt').textContent = t; };
+let toastT = 0;
+function toast(t, ms = 2600) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms); }
+
+let mbTok = '';
+async function geocode(q) {
+  const r = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?limit=1&language=it&access_token=${mbTok}`);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(); const f = j.features && j.features[0];
+  return f ? { lon: f.center[0], lat: f.center[1], name: f.place_name } : null;
+}
+function hav(lon1, lat1, lon2, lat2) {
+  const a = Math.sin((lat2 - lat1) / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin((lon2 - lon1) / 2) ** 2;
+  return 2 * R_E * Math.asin(Math.sqrt(a));
+}
+function bearing(lon1, lat1, lon2, lat2) {
+  const dl = lon2 - lon1;
+  return Math.atan2(Math.sin(dl) * Math.cos(lat2), Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dl));
+}
+function moveLL(lon, lat, h, hdg, dist) {
+  const r = R_E + h;
+  return [lon + Math.sin(hdg) * dist / (r * Math.cos(lat)), lat + Math.cos(hdg) * dist / r];
+}
+
+// ---------- stato ----------
+const S = { lon: 0, lat: 0, h: 0, hd: 0, v: 0, steer: 0, pitch: 0, roll: 0, auto: false, cam: 0, paused: true, odo: 0 };
+let V = null, loadSeq = 0;
+const keys = {}, touch = {};
+let viewer, scene, globe, camera, terrainProvider;
+let carObj = null, carIsModel = false, carBox = null;
+let osm = null, g3d = null, tilesOn = false, terrainMode = true, mapLayer = null;
+let route = null, routeEnt = null, destEnt = null, routeIdx = 0, camHd = 0, blockedFrames = 0;
+const MODEL_OFFS = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+
+const _c = new Cesium.Cartographic();
+const _pos = new Cesium.Cartesian3(), _tgt = new Cesium.Cartesian3();
+const _hpr = new Cesium.HeadingPitchRoll();
+const _quat = new Cesium.Quaternion();
+let exclude = [];
+
+// ---------- avvio ----------
+$('startBtn').onclick = start;
+$('place').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+
+async function start() {
+  setErr('');
+  const cTok = $('tokCesium').value.trim(); const mTok = $('tokMapbox').value.trim();
+  if (!cTok) { setErr('Inserisci il token Cesium ion.'); return; }
+  if ($('veh').value === 'custom' && !customUrl) { setErr('Scegli il file .glb del tuo modello, oppure un altro veicolo.'); return; }
+  $('startBtn').disabled = true; setBusy(true, 'Verifico i token…');
+  Cesium.Ion.defaultAccessToken = cTok;
+
+  try { terrainProvider = await Cesium.createWorldTerrainAsync({ requestVertexNormals: true, requestWaterMask: !coarse }); }
+  catch (e) { return fail('Token Cesium ion non valido o Cesium non raggiungibile.'); }
+
+  mbTok = mTok;
+  if (mTok) {
+    try { await geocode('Roma'); } catch (e) { return fail('Token Mapbox non valido (' + e.message + ').'); }
+  }
+
+  let sp = startPoint; const typed = $('place').value.trim();
+  if (mTok && typed && (!sp || sp.name !== typed)) {
+    setBusy(true, 'Cerco il luogo…');
+    try { const g = await geocode(typed); if (!g) return fail('Luogo non trovato.'); sp = { name: g.name, lat: g.lat, lon: g.lon, hd: 0 }; }
+    catch (e) { return fail('Ricerca non riuscita (' + e.message + ').'); }
+  } else if (!mTok && (!sp || sp.name !== typed)) {
+    sp = { ...PRESETS[0] }; // senza Mapbox solo i luoghi predefiniti
+  }
+  if (!sp) sp = { ...PRESETS[0] };
+
+  { const o = store.get();
+    if ($('remember').checked) { o.cesium = cTok; o.mapbox = mTok; } else { delete o.cesium; delete o.mapbox; }
+    store.set(o); }
+
+  setBusy(true, 'Preparo il globo 3D…');
+  try { await initViewer($('mode').value, $('style').value); }
+  catch (e) { console.error(e); return fail('Errore nella creazione della scena: ' + (e.message || e)); }
+
+  S.lat = sp.lat * D; S.lon = sp.lon * D; S.hd = sp.hd * D; camHd = S.hd; S.v = 0;
+  $('place2').textContent = (sp.name || 'Partenza').split(',').slice(0, 2).join(',');
+  $('style2').value = $('style').value;
+  $('menuCard').querySelector('#navQ').disabled = !mbTok; $('menuCard').querySelector('#tpQ').disabled = !mbTok;
+
+  // altezza iniziale del terreno
+  setBusy(true, 'Carico il terreno…');
+  try {
+    const c = Cesium.Cartographic.fromRadians(S.lon, S.lat);
+    const [r] = await Cesium.sampleTerrainMostDetailed(terrainProvider, [c]);
+    S.h = r.height || 0;
+  } catch { S.h = 0; }
+  setBusy(true, 'Preparo il veicolo…');
+  await loadVehicle($('veh').value);
+  updateCar(); updateCamera(0.016, true);
+  setBusy(true, 'Carico il terreno…');
+  await waitTiles(9000);
+
+  $('setup').classList.add('hidden'); setBusy(false);
+  $('hud').classList.remove('hidden');
+  S.paused = false;
+  toast(coarse ? 'Usa i pulsanti a schermo per guidare' : 'Guida con WASD o le frecce', 3500);
+  if (!mbTok) toast('Senza token Mapbox: ricerca e navigazione disattivate', 4000);
+}
+function fail(msg) { setErr(msg); setBusy(false); $('startBtn').disabled = false; }
+
+async function initViewer(mode, style) {
+  carObj = null; carBox = null; V = null;
+  if (viewer) { try { viewer.destroy(); } catch {} }
+  viewer = new Cesium.Viewer('cesium', {
+    terrainProvider, baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false,
+    sceneModePicker: false, navigationHelpButton: false, animation: false, timeline: false,
+    fullscreenButton: false, infoBox: false, selectionIndicator: false, vrButton: false, shouldAnimate: false
+  });
+  scene = viewer.scene; globe = scene.globe; camera = scene.camera;
+  scene.screenSpaceCameraController.enableInputs = false;
+  globe.enableLighting = true; globe.depthTestAgainstTerrain = true;
+  globe.baseColor = Cesium.Color.fromCssColorString('#1d2b3a');
+  scene.fog.enabled = true;
+  globe.tileCacheSize = coarse ? 60 : 100;
+  osm = null; g3d = null;
+  applyQuality();
+  if (scene.sampleHeightSupported === false) tilesOn = false;
+
+  await setMapStyle(style);
+  setTime(+$('hour').value);
+
+  terrainMode = true; tilesOn = false;
+  if (mode === 'google') {
+    try {
+      g3d = await Cesium.Cesium3DTileset.fromIonAssetId(2275207, tilesetOptions(Q.g3d));
+      scene.primitives.add(g3d); globe.show = false; terrainMode = false; tilesOn = true;
+      $('osmOn').checked = false; $('osmOn').disabled = true;
+    } catch (e) { toast('Google 3D non disponibile nel tuo account Cesium ion: uso terreno + OSM', 5000); mode = 'osm'; }
+  }
+  if (mode === 'osm') {
+    try { osm = await Cesium.createOsmBuildingsAsync(tilesetOptions(Q.osm)); scene.primitives.add(osm); tilesOn = true; } catch (e) { console.warn(e); }
+  }
+  if (scene.sampleHeightSupported === false) tilesOn = false;
+  applyQuality();
+
+  exclude = [];
+  scene.preRender.addEventListener(onPreRender);
+}
+
+// ---------- caricamento veicoli ----------
+function removeCar() {
+  if (!carObj) return;
+  try { if (carIsModel) scene.primitives.remove(carObj); else viewer.entities.remove(carObj); } catch {}
+  carObj = null; carBox = null; exclude = [];
+}
+function makeBox() {
+  V = { ...VEH.jeep, id: 'jeep', lift: 0 };
+  carIsModel = false;
+  carBox = viewer.entities.add({
+    position: new Cesium.CallbackProperty(() => _pos, false),
+    orientation: new Cesium.CallbackProperty(() => _quat, false),
+    box: { dimensions: new Cesium.Cartesian3(4.2, 1.8, 1.4), material: Cesium.Color.fromCssColorString('#e8402e') }
+  });
+  carObj = carBox; exclude = [carObj];
+}
+function modelReady(m) {
+  return new Promise((res, rej) => {
+    if (m.ready) return res();
+    const t = setTimeout(() => rej(new Error('il modello non risponde')), 45000);
+    m.readyEvent.addEventListener(() => { clearTimeout(t); res(); });
+    m.errorEvent.addEventListener(e => { clearTimeout(t); rej(e); });
+  });
+}
+// Scala un modello scaricato alle misure reali del veicolo e lo appoggia a terra
+function fitModel(m) {
+  const d = V.dims, bs = m.boundingSphere;
+  if (!bs || !(bs.radius > 0)) return;
+  let lc = bs.center;
+  if (Cesium.Cartesian3.magnitude(lc) > 1e5) {
+    lc = Cesium.Matrix4.multiplyByPoint(Cesium.Matrix4.inverse(m.modelMatrix, new Cesium.Matrix4()), bs.center, new Cesium.Cartesian3());
+  }
+  const k = (Math.hypot(d.L, d.W, d.H) / 2) / bs.radius;
+  m.scale = k;
+  const lift = d.H / 2 - lc.z * k;
+  V.lift = Math.abs(lift) < d.H * 4 ? lift : 0;
+}
+async function loadVehicle(id, isFallback) {
+  const def = VEH[id] || VEH.jeep;
+  const seq = ++loadSeq, wasPaused = S.paused;
+  S.paused = true; S.v = 0;
+  removeCar();
+  let m = null, procUrl = null;
+  try {
+    const urls = def.make
+      ? [procUrl = URL.createObjectURL(new Blob([buildProcGlb(def, paintFor(id))], { type: 'model/gltf-binary' }))]
+      : id === 'custom' ? [customUrl] : def.urls;
+    if (!urls[0]) throw new Error('nessun file scelto');
+    let lastErr;
+    for (const url of urls) {
+      try { m = await Cesium.Model.fromGltfAsync({ url, scale: 1 }); break; } catch (e) { lastErr = e; console.warn('Non caricato:', url, e); }
+    }
+    if (!m) throw lastErr || new Error('download non riuscito');
+    if (seq !== loadSeq) { m.destroy(); return; }
+    V = { ...def, id, lift: 0 };
+    carIsModel = true; carObj = m; exclude = [m];
+    scene.primitives.add(m);
+    updateCar();
+    await modelReady(m);
+    if (seq !== loadSeq) return;
+    if (!def.make) fitModel(m);
+    const k = def.make ? 1 / (2 * Math.PI * def.wr) : (def.animK || 0.35);
+    try { m.activeAnimations.animateWhilePaused = true; m.activeAnimations.addAll({ loop: Cesium.ModelAnimationLoop.REPEAT, animationTime: () => S.odo * k }); } catch (e) { console.warn(e); }
+  } catch (e) {
+    console.warn(e);
+    if (seq !== loadSeq) return;
+    removeCar();
+    if (!isFallback && id !== 'jeep') {
+      toast(`"${def.name}" non si è caricato: uso la Jeep`, 4500);
+      S.paused = wasPaused;
+      syncVehUI('jeep');
+      return loadVehicle('jeep', true);
+    }
+    makeBox();
+  } finally {
+    if (procUrl) setTimeout(() => URL.revokeObjectURL(procUrl), 10000);
+  }
+  if (seq === loadSeq) { S.paused = wasPaused; $('vehName').textContent = V.name; }
+}
+
+// ---------- interfaccia veicoli ----------
+function fillVehSelect(sel) {
+  const groups = { proc: 'Costruiti qui · istantanei', web: 'Modelli 3D online', own: 'Tuo modello' };
+  for (const [g, label] of Object.entries(groups)) {
+    const og = document.createElement('optgroup'); og.label = label;
+    for (const [id, v] of Object.entries(VEH)) if (v.group === g) og.appendChild(new Option(v.name, id));
+    sel.appendChild(og);
+  }
+}
+function syncVehUI(id) {
+  $('veh').value = id; $('veh2').value = id;
+  const proc = !!VEH[id].make;
+  for (const p of ['paint', 'paint2']) { $(p).disabled = !proc; if (proc) $(p).value = paintFor(id); }
+  $('glbRow').classList.toggle('hidden', id !== 'custom');
+  $('glbRow2').classList.toggle('hidden', id !== 'custom');
+}
+const inGame = () => !!viewer && !$('hud').classList.contains('hidden');
+function chooseVehicle(id) {
+  syncVehUI(id);
+  if (id !== 'custom') savePref('vehicle', id);
+  if (!inGame()) return;
+  if (id === 'custom' && !customUrl) { toast('Scegli il file .glb del tuo modello', 3000); return; }
+  toast('Veicolo: ' + VEH[id].name, 1800);
+  loadVehicle(id);
+}
+function choosePaint(color) {
+  const id = $('veh').value; if (!VEH[id].make) return;
+  PAINT[id] = color; savePref('paints', PAINT);
+  $('paint').value = color; $('paint2').value = color;
+  if (inGame() && V && V.id === id) loadVehicle(id);
+}
+function chooseFile(file) {
+  if (!file) return;
+  if (customUrl) URL.revokeObjectURL(customUrl);
+  customUrl = URL.createObjectURL(file);
+  VEH.custom.name = 'Il mio modello · ' + file.name.replace(/\.glb$/i, '');
+  for (const s of ['veh', 'veh2']) { const o = $(s).querySelector('option[value="custom"]'); if (o) o.textContent = VEH.custom.name; }
+  chooseVehicle('custom');
+}
+fillVehSelect($('veh')); fillVehSelect($('veh2'));
+syncVehUI(saved.vehicle && VEH[saved.vehicle] && saved.vehicle !== 'custom' ? saved.vehicle : 'jeep');
+$('veh').onchange = e => chooseVehicle(e.target.value);
+$('veh2').onchange = e => chooseVehicle(e.target.value);
+$('paint').onchange = e => choosePaint(e.target.value);
+$('paint2').onchange = e => choosePaint(e.target.value);
+$('glbFile').onchange = e => chooseFile(e.target.files[0]);
+$('glbFile2').onchange = e => chooseFile(e.target.files[0]);
+function cycleVehicle() {
+  const ids = Object.keys(VEH).filter(i => i !== 'custom' || customUrl);
+  const next = ids[(ids.indexOf(V ? V.id : 'jeep') + 1) % ids.length];
+  chooseVehicle(next);
+}
+
+async function setMapStyle(style) {
+  if (mapLayer) { viewer.imageryLayers.remove(mapLayer, true); mapLayer = null; }
+  try {
+    let prov;
+    if (mbTok) prov = new Cesium.MapboxStyleImageryProvider({ styleId: style, accessToken: mbTok, scaleFactor: true, maximumLevel: 19 });
+    else prov = await Cesium.createWorldImageryAsync();
+    mapLayer = viewer.imageryLayers.addImageryProvider(prov, 0);
+  } catch (e) { console.warn(e); toast('Impossibile caricare la mappa', 3000); }
+}
+
+function setTime(hour) {
+  const lonDeg = S.lon / D;
+  const now = new Date();
+  const ms = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + (hour - lonDeg / 15) * 3600e3;
+  viewer.clockViewModel.currentTime = Cesium.JulianDate.fromDate(new Date(ms));
+}
+
+function waitTiles(ms) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    const id = setInterval(() => {
+      const ok = (globe.tilesLoaded || !globe.show) && (!g3d || g3d.tilesLoaded) && (!osm || osm.tilesLoaded);
+      if (ok || performance.now() - t0 > ms) { clearInterval(id); res(); }
+    }, 250);
+  });
+}
+
+// ---------- qualità grafica ----------
+// Su telefono la scena veniva disegnata a 3-4 volte la risoluzione dello schermo:
+// ora la risoluzione parte dai pixel reali dello schermo e scala in base alla qualità.
+const QUALITY = {
+  low:    { res: 0.8, g3d: 32, osm: 24, globe: 4,   cacheMB: 160, sampleEvery: 3, tiltEvery: 6, fog: 3.5e-4, fogSSE: 4, fxaa: false },
+  medium: { res: 1.0, g3d: 20, osm: 16, globe: 2.5, cacheMB: 320, sampleEvery: 2, tiltEvery: 3, fog: 2.0e-4, fogSSE: 2, fxaa: true },
+  high:   { res: Math.min(window.devicePixelRatio || 1, 1.5), g3d: 12, osm: 12, globe: 1.6, cacheMB: 512, sampleEvery: 1, tiltEvery: 1, fog: 1.2e-4, fogSSE: 2, fxaa: true },
+};
+$('quality').value = saved.quality && (saved.quality in QUALITY || saved.quality === 'auto') ? saved.quality : 'auto';
+const qualityKey = () => $('quality').value === 'auto' ? (coarse ? 'low' : 'high') : $('quality').value;
+let Q = QUALITY[qualityKey()];
+function tilesetOptions(sse) {
+  return { maximumScreenSpaceError: sse, cacheBytes: Q.cacheMB * 1048576, dynamicScreenSpaceError: true, foveatedScreenSpaceError: true, preloadWhenHidden: false, cullRequestsWhileMoving: true };
+}
+function applyQuality() {
+  Q = QUALITY[qualityKey()];
+  if (!viewer) return;
+  viewer.useBrowserRecommendedResolution = true;
+  viewer.resolutionScale = Q.res;
+  globe.maximumScreenSpaceError = Q.globe;
+  scene.fog.density = Q.fog; scene.fog.screenSpaceErrorFactor = Q.fogSSE;
+  scene.postProcessStages.fxaa.enabled = Q.fxaa;
+  for (const [ts, sse] of [[g3d, Q.g3d], [osm, Q.osm]]) {
+    if (!ts) continue;
+    ts.maximumScreenSpaceError = sse;
+    try { ts.cacheBytes = Q.cacheMB * 1048576; } catch {}
+  }
+}
+$('quality').onchange = () => { savePref('quality', $('quality').value); applyQuality(); toast('Qualità: ' + $('quality').selectedOptions[0].textContent.split(' ·')[0].split(' (')[0], 1500); };
+$('fpsOn').onchange = e => { if (scene) scene.debugShowFramesPerSecond = e.target.checked; };
+
+// ---------- altezza del suolo ----------
+function sample(lon, lat, withTiles = true) {
+  _c.longitude = lon; _c.latitude = lat; _c.height = 0;
+  let g, s;
+  if (globe.show) g = globe.getHeight(_c);
+  if (withTiles && tilesOn) { try { s = scene.sampleHeight(_c, exclude); } catch {} }
+  return [g, s];
+}
+// Per l'inclinazione: col terreno basta l'altezza del globo (veloce), senza misurare gli edifici
+function groundH(lon, lat, fallback) {
+  const [g, s] = sample(lon, lat, !terrainMode);
+  return terrainMode ? (g ?? fallback) : (s ?? fallback);
+}
+let frameN = 0, lastGh, tiltP = 0, tiltR = 0;
+
+// ---------- fisica ----------
+function inputs() {
+  return {
+    thr: keys.up || touch.gas, brk: keys.down || touch.brake,
+    left: keys.left || touch.left, right: keys.right || touch.right, hand: keys.space
+  };
+}
+
+function update(dt) {
+  dt = Math.min(dt, 0.05);
+  const inp = inputs();
+  let thr = !!inp.thr, brk = !!inp.brk, st = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+
+  // autopilota lungo il percorso
+  if (S.auto && route) {
+    const j = lookAheadIdx(16);
+    const p = route.pts[j];
+    const err = wrap(bearing(S.lon, S.lat, p[0] * D, p[1] * D) - S.hd);
+    st = clamp(err * 1.8, -1, 1);
+    const vT = clamp(15 - Math.abs(err) * 11, 3.5, 15);
+    thr = S.v < vT; brk = S.v > vT + 2.5;
+    if (route.total - route.cum[routeIdx] < 12) { S.auto = false; $('bAuto').classList.remove('on'); toast('Sei arrivato a destinazione 🏁', 4000); }
+  }
+
+  // longitudinale
+  const PH = V ? V.phys : { maxV: 62, acc: 9.5, wb: 2.8 };
+  const MAXV = PH.maxV;
+  if (thr) S.v += PH.acc * (1 - Math.max(0, S.v) / MAXV) * dt;
+  if (brk) S.v += (S.v > 0.4 ? -17 : -5.5) * dt;
+  if (!thr && !brk) S.v -= Math.sign(S.v) * Math.min(Math.abs(S.v) / dt, 1.4) * dt;
+  S.v -= Math.sign(S.v) * 0.0016 * S.v * S.v * dt;
+  if (inp.hand) S.v *= Math.exp(-3.2 * dt);
+  S.v -= 9.81 * Math.sin(S.pitch) * 0.55 * dt;
+  S.v = clamp(S.v, -9, MAXV);
+
+  // sterzo
+  const maxSteer = 0.52;
+  S.steer += (st * maxSteer - S.steer) * Math.min(1, dt * 6);
+  let rate = S.v / PH.wb * Math.tan(S.steer);
+  const lim = 9 / Math.max(Math.abs(S.v), 1);
+  rate = clamp(rate, -lim, lim);
+  if (inp.hand && Math.abs(S.v) > 6) rate *= 1.35;
+  S.hd = wrap(S.hd + rate * dt);
+
+  // movimento
+  const dist = S.v * dt;
+  S.odo += dist;
+  const prevLon = S.lon, prevLat = S.lat;
+  const [nl, na] = moveLL(S.lon, S.lat, S.h, S.hd, dist);
+  S.lon = nl; S.lat = na;
+
+  // Misurare edifici e Google 3D (sampleHeight) è costoso: sui telefoni si fa ogni pochi fotogrammi
+  frameN++;
+  const fresh = !tilesOn || frameN % Q.sampleEvery === 0;
+  const [g, s] = sample(S.lon, S.lat, fresh);
+  let gh, obstacle = false;
+  if (terrainMode) {
+    gh = g ?? s ?? S.h;
+    obstacle = fresh && tilesOn && s !== undefined && g !== undefined && s - g > 2.2;
+  } else if (fresh) {
+    gh = s ?? S.h;
+    obstacle = s !== undefined && s - S.h > 0.7 + 1.4 * Math.abs(dist) * Q.sampleEvery;
+    if (obstacle) gh = S.h;
+    lastGh = gh;
+  } else {
+    gh = lastGh ?? S.h;
+  }
+  if (obstacle && $('colOn').checked && blockedFrames < 400) {
+    S.lon = prevLon; S.lat = prevLat; S.v = -S.v * 0.25; blockedFrames++;
+    gh = S.h;
+  } else if (fresh) {
+    if (!obstacle) blockedFrames = 0; else blockedFrames++;
+    if (obstacle && !terrainMode && blockedFrames > 25 / Q.sampleEvery) { gh = s; lastGh = s; blockedFrames = 0; }
+  }
+  const diff = gh - S.h;
+  if (Math.abs(diff) > 12) S.h = gh; else S.h += diff * Math.min(1, dt * 12);
+
+  // inclinazione (aggiornata ogni pochi fotogrammi, poi ammorbidita)
+  if (frameN % Q.tiltEvery === 0) {
+    const [fl, fa] = moveLL(S.lon, S.lat, S.h, S.hd, 2.0);
+    const [bl, ba] = moveLL(S.lon, S.lat, S.h, S.hd, -2.0);
+    tiltP = Math.atan2(groundH(fl, fa, gh) - groundH(bl, ba, gh), 4.0); tiltR = 0;
+    if (terrainMode) {
+      const [ll, la] = moveLL(S.lon, S.lat, S.h, S.hd - Math.PI / 2, 1.0);
+      const [rl, ra] = moveLL(S.lon, S.lat, S.h, S.hd + Math.PI / 2, 1.0);
+      tiltR = Math.atan2(groundH(ll, la, gh) - groundH(rl, ra, gh), 2.0);
+    }
+  }
+  S.pitch += (clamp(tiltP, -0.6, 0.6) - S.pitch) * Math.min(1, dt * 8);
+  S.roll += (clamp(tiltR, -0.5, 0.5) - S.roll) * Math.min(1, dt * 8);
+
+  // percorso: punto più vicino
+  if (route) routeProgress();
+}
+
+function lookAheadIdx(meters) {
+  let j = routeIdx;
+  while (j < route.pts.length - 1 && route.cum[j] - route.cum[routeIdx] < meters) j++;
+  return j;
+}
+let lastRouteScan = 0;
+function routeProgress() {
+  const now = performance.now();
+  if (now - lastRouteScan < 250) return;
+  lastRouteScan = now;
+  let best = routeIdx, bd = Infinity;
+  const from = Math.max(0, routeIdx - 5), to = Math.min(route.pts.length, routeIdx + 400);
+  for (let i = from; i < to; i++) {
+    const p = route.pts[i], d = hav(S.lon, S.lat, p[0] * D, p[1] * D);
+    if (d < bd) { bd = d; best = i; }
+  }
+  if (bd > 120) { // fuori percorso: scansione completa
+    for (let i = 0; i < route.pts.length; i++) { const p = route.pts[i], d = hav(S.lon, S.lat, p[0] * D, p[1] * D); if (d < bd) { bd = d; best = i; } }
+  }
+  routeIdx = best;
+  const rem = Math.max(0, route.total - route.cum[routeIdx]);
+  $('routeInfo').textContent = '➜ ' + route.name + ' · ' + (rem > 1000 ? (rem / 1000).toFixed(1) + ' km' : Math.round(rem) + ' m');
+}
+
+// ---------- veicolo e camera ----------
+function updateCar() {
+  if (!carObj || !V) return;
+  Cesium.Cartesian3.fromRadians(S.lon, S.lat, S.h + (carIsModel ? V.lift : 0.75), Cesium.Ellipsoid.WGS84, _pos);
+  _hpr.heading = S.hd - Math.PI / 2 + MODEL_OFFS[(ROT[V.id] || 0) % 4];
+  _hpr.pitch = S.pitch; _hpr.roll = S.roll;
+  if (carIsModel) {
+    Cesium.Transforms.headingPitchRollToFixedFrame(_pos, _hpr, Cesium.Ellipsoid.WGS84, Cesium.Transforms.eastNorthUpToFixedFrame, carObj.modelMatrix);
+  } else {
+    _hpr.heading = S.hd - Math.PI / 2;
+    Cesium.Transforms.headingPitchRollQuaternion(_pos, _hpr, Cesium.Ellipsoid.WGS84, Cesium.Transforms.eastNorthUpToFixedFrame, _quat);
+  }
+}
+let lastCam = -1;
+function updateCamera(dt, force) {
+  if (lastCam !== S.cam || force) { camera.lookAtTransform(Cesium.Matrix4.IDENTITY); lastCam = S.cam; }
+  if (S.cam === 2) {
+    const eye = V ? V.eye : [0.3, 2.1];
+    const [hl, ha] = moveLL(S.lon, S.lat, S.h, S.hd, eye[0]);
+    camera.setView({
+      destination: Cesium.Cartesian3.fromRadians(hl, ha, S.h + eye[1]),
+      orientation: { heading: S.hd, pitch: S.pitch * 0.9 - 0.05, roll: 0 }
+    });
+    return;
+  }
+  camHd += wrap(S.hd - camHd) * Math.min(1, dt * 3.2);
+  const vc = V ? V.cam : 11;
+  const base = S.cam === 0 ? vc : vc * 2.7;
+  const range = base + Math.abs(S.v) * (S.cam === 0 ? 0.13 : 0.2);
+  Cesium.Cartesian3.fromRadians(S.lon, S.lat, S.h + (V ? Math.max(1.2, V.dims.H * 0.8) : 1.7), Cesium.Ellipsoid.WGS84, _tgt);
+  camera.lookAt(_tgt, new Cesium.HeadingPitchRange(camHd, (S.cam === 0 ? -0.24 : -0.42) - S.pitch * 0.4, range));
+}
+
+let lastT = performance.now(), hudT = 0;
+function onPreRender() {
+  const now = performance.now(); const dt = (now - lastT) / 1000; lastT = now;
+  if (!S.paused) update(dt);
+  updateCar(); updateCamera(Math.min(dt, 0.05));
+  if (now - hudT > 100) {
+    hudT = now;
+    $('kmh').textContent = Math.round(Math.abs(S.v) * 3.6);
+    const deg = ((S.hd / D) % 360 + 360) % 360;
+    $('dir').textContent = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(deg / 45) % 8];
+    $('coords').textContent = (S.lat / D).toFixed(5) + '°, ' + (S.lon / D).toFixed(5) + '° · ' + Math.round(S.h) + ' m';
+  }
+}
+
+// ---------- input ----------
+const KMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'space' };
+addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test((e.target.tagName || ''))) return;
+  if (KMAP[e.code]) { keys[KMAP[e.code]] = true; e.preventDefault(); }
+  if (!$('hud').classList.contains('hidden')) {
+    if (e.code === 'KeyC') cycleCam();
+    if (e.code === 'KeyV' && $('menu').classList.contains('hidden')) cycleVehicle();
+    if (e.code === 'KeyT') toggleAuto();
+    if (e.code === 'KeyR') { S.v = 0; S.pitch = S.roll = 0; toast('Auto raddrizzata'); }
+    if (e.code === 'Escape') toggleMenu();
+  }
+});
+addEventListener('keyup', e => { if (KMAP[e.code]) keys[KMAP[e.code]] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+function hold(id, key) {
+  const el = $(id);
+  const on = e => { e.preventDefault(); touch[key] = true; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch {} };
+  const off = () => { touch[key] = false; el.classList.remove('on'); };
+  el.addEventListener('pointerdown', on);
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, off));
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+hold('tLeft', 'left'); hold('tRight', 'right'); hold('tGas', 'gas'); hold('tBrake', 'brake');
+if (!coarse) { $('touch').classList.add('hidden'); } else { $('keys').classList.add('hidden'); }
+
+function cycleCam() { S.cam = (S.cam + 1) % 3; toast(['Camera: inseguimento', 'Camera: dall\'alto', 'Camera: abitacolo'][S.cam], 1500); }
+function toggleAuto() {
+  if (!route) { toast('Imposta prima una destinazione dal menu'); return; }
+  S.auto = !S.auto; $('bAuto').classList.toggle('on', S.auto); toast(S.auto ? 'Autopilota attivo' : 'Autopilota spento', 1500);
+}
+$('bCam').onclick = cycleCam;
+$('bAuto').onclick = toggleAuto;
+
+function toggleMenu() {
+  const open = $('menu').classList.contains('hidden');
+  $('menu').classList.toggle('hidden', !open);
+  S.paused = open;
+}
+$('bMenu').onclick = toggleMenu;
+$('menuClose').onclick = toggleMenu;
+$('reload').onclick = () => location.reload();
+$('rotCar').onclick = () => { if (!V) return; ROT[V.id] = ((ROT[V.id] || 0) + 1) % 4; savePref('rot', ROT); toast('Orientamento modello aggiornato', 1500); };
+
+$('hour').oninput = e => {
+  const h = +e.target.value; const hh = Math.floor(h) % 24, mm = Math.round((h % 1) * 60);
+  $('hourTxt').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  setTime(h);
+};
+$('style2').onchange = e => setMapStyle(e.target.value);
+$('osmOn').onchange = e => { if (osm) osm.show = e.target.checked; };
+
+// teletrasporto
+async function teleport() {
+  const q = $('tpQ').value.trim(); if (!q) return;
+  try {
+    setBusy(true, 'Cerco…');
+    const g = await geocode(q);
+    if (!g) { setBusy(false); toast('Luogo non trovato'); return; }
+    S.paused = true; S.v = 0;
+    S.lon = g.lon * D; S.lat = g.lat * D; S.pitch = S.roll = 0;
+    try { const [r] = await Cesium.sampleTerrainMostDetailed(terrainProvider, [Cesium.Cartographic.fromRadians(S.lon, S.lat)]); S.h = r.height || 0; } catch {}
+    $('place2').textContent = g.name.split(',').slice(0, 2).join(',');
+    if (route) clearRoute();
+    updateCar(); updateCamera(0.016, true);
+    setTime(+$('hour').value);
+    setBusy(true, 'Carico il terreno…');
+    await waitTiles(9000);
+    setBusy(false); $('menu').classList.add('hidden'); S.paused = false;
+  } catch (e) { setBusy(false); toast('Errore: ' + e.message); }
+}
+$('tpGo').onclick = teleport;
+$('tpQ').addEventListener('keydown', e => { if (e.key === 'Enter') teleport(); });
+
+// navigazione
+function clearRoute() {
+  route = null; S.auto = false; $('bAuto').classList.remove('on'); $('routeInfo').textContent = '';
+  if (routeEnt) { viewer.entities.remove(routeEnt); routeEnt = null; }
+  if (destEnt) { viewer.entities.remove(destEnt); destEnt = null; }
+}
+async function navigate() {
+  const q = $('navQ').value.trim(); if (!q) return;
+  try {
+    setBusy(true, 'Calcolo il percorso…');
+    const g = await geocode(q);
+    if (!g) { setBusy(false); toast('Destinazione non trovata'); return; }
+    const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${(S.lon / D).toFixed(6)},${(S.lat / D).toFixed(6)};${g.lon},${g.lat}?geometries=geojson&overview=full&access_token=${mbTok}`;
+    const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(); const rt = j.routes && j.routes[0];
+    if (!rt) { setBusy(false); toast('Nessun percorso stradale trovato'); return; }
+    clearRoute();
+    const pts = rt.geometry.coordinates;
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + hav(pts[i - 1][0] * D, pts[i - 1][1] * D, pts[i][0] * D, pts[i][1] * D);
+    route = { pts, cum, total: cum[cum.length - 1], name: g.name.split(',')[0] };
+    routeIdx = 0;
+    routeEnt = viewer.entities.add({
+      polyline: {
+        positions: Cesium.Cartesian3.fromDegreesArray(pts.flat()), width: 9, clampToGround: true,
+        material: Cesium.Color.fromCssColorString('#2ea8ff').withAlpha(0.9), classificationType: Cesium.ClassificationType.BOTH
+      }
+    });
+    destEnt = viewer.entities.add({
+      position: Cesium.Cartesian3.fromDegrees(pts[pts.length - 1][0], pts[pts.length - 1][1]),
+      point: { pixelSize: 12, color: Cesium.Color.RED, outlineColor: Cesium.Color.WHITE, outlineWidth: 2, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+      label: { text: route.name, font: '600 14px sans-serif', pixelOffset: new Cesium.Cartesian2(0, -22), fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY }
+    });
+    setBusy(false); $('menu').classList.add('hidden'); S.paused = false;
+    toast(`Percorso: ${(route.total / 1000).toFixed(1)} km · ~${Math.round(rt.duration / 60)} min`, 4000);
+  } catch (e) { setBusy(false); toast('Errore percorso: ' + e.message); }
+}
+$('navGo').onclick = navigate;
+$('navQ').addEventListener('keydown', e => { if (e.key === 'Enter') navigate(); });
+$('navClear').onclick = () => { clearRoute(); toast('Percorso cancellato', 1500); };
+$('navAuto').onclick = () => { if (route) { S.auto = true; $('bAuto').classList.add('on'); $('menu').classList.add('hidden'); S.paused = false; toast('Autopilota attivo', 1500); } else toast('Imposta prima una destinazione'); };
+})();
+</script>
+</body>
+</html>
